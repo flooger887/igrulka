@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="Для тебя ✨">
+<meta property="og:description" content="Давай поиграем?">
+<title>Для тебя ✨</title>
+<link rel="preload" href="fonts/MarckScript-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/CormorantInfant-Italic.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: "Marck"; src: url(fonts/MarckScript-Regular.woff2) format("woff2"); font-display: block; }
+  @font-face { font-family: "Cormorant"; src: url(fonts/CormorantInfant.woff2) format("woff2"); font-weight: 300 700; font-style: normal; font-display: block; }
+  @font-face { font-family: "Cormorant"; src: url(fonts/CormorantInfant-Italic.woff2) format("woff2"); font-weight: 300 700; font-style: italic; font-display: block; }
+
+  :root {
+    --cream: #fbe7cc;
+    --title-top: 32%;
+    --title-size: 34px;
+    --q-size: 27px;
+  }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+  body {
+    position: fixed; inset: 0;
+    color: var(--cream);
+    font-family: "Cormorant", Georgia, serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ui { position: fixed; inset: 0; pointer-events: none; }
+
+  #title {
+    position: absolute; left: 16px; right: 16px; top: var(--title-top); margin: 0;
+    text-align: center; font-family: "Marck", cursive; font-weight: 400;
+    font-size: var(--title-size); color: #ffe0b3;
+    text-shadow: 0 0 18px rgba(255, 140, 50, .6), 0 0 3px rgba(255, 220, 170, .7);
+    opacity: 0; transform: translateY(10px); filter: blur(8px);
+    transition: opacity 1.8s ease, transform 1.8s ease, filter 1.8s ease;
+  }
+  #title.shown { opacity: 1; transform: none; filter: blur(0); }
+  #title.gone { opacity: 0; filter: blur(10px); transition-duration: 1.2s; }
+
+  .card {
+    position: absolute; width: min(86vw, 460px);
+    transform: translate(-50%, -50%); text-align: center;
+    transition: opacity .9s ease, filter .9s ease;
+  }
+  .card.small { width: max-content; max-width: 80vw; }
+  .card.leaving { opacity: 0; filter: blur(10px); }
+  .label {
+    font-size: 12px; font-weight: 600; letter-spacing: .34em; text-transform: uppercase;
+    color: rgba(255, 185, 120, .55); margin-bottom: 12px;
+    opacity: 0; transition: opacity 1.2s ease;
+  }
+  .card.shown .label { opacity: 1; }
+  .q {
+    font-style: italic; font-weight: 500; font-size: var(--q-size); line-height: 1.22;
+    margin: 0 0 24px; color: #fde6c8;
+    text-shadow: 0 0 16px rgba(255, 130, 45, .4);
+  }
+  .card.small .q { font-size: calc(var(--q-size) * 1.12); margin-bottom: 18px; }
+  .q .w {
+    display: inline-block; opacity: 0; filter: blur(8px); transform: translateY(8px);
+    transition: opacity 1s ease, filter 1s ease, transform 1s ease;
+  }
+  .card.shown .q .w { opacity: 1; filter: blur(0); transform: none; }
+
+  .opts { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    pointer-events: none;
+    font: inherit; font-weight: 600; font-size: 21px; letter-spacing: .02em;
+    color: #ffeacc; min-width: 116px; padding: 12px 28px; border-radius: 999px;
+    border: 1px solid rgba(255, 175, 105, .5);
+    background: linear-gradient(180deg, rgba(255, 170, 90, .16), rgba(255, 110, 40, .06));
+    box-shadow: 0 0 18px rgba(255, 130, 45, .12), inset 0 1px 0 rgba(255, 230, 200, .18);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    opacity: 0; transform: translateY(12px) scale(.96);
+    transition: opacity .9s ease, transform .9s ease, box-shadow .35s ease, background .35s ease;
+  }
+  .card.ready .btn { pointer-events: auto; opacity: 1; transform: none; }
+  .card.ready .btn:active { transform: scale(.94); }
+  .btn.chosen {
+    background: linear-gradient(180deg, rgba(255, 190, 110, .45), rgba(255, 110, 40, .28));
+    box-shadow: 0 0 28px rgba(255, 140, 50, .65), inset 0 1px 0 rgba(255, 240, 210, .4);
+  }
+  .card.answered .btn { pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="ui">
+  <h1 id="title">Давай поиграем, солнце</h1>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Тексты ----------
+  const QUESTIONS = [
+    { label: 'вопрос 1', text: 'Кто самое-самое солнышко на свете?', options: ['Я!', 'Я!'] },
+    { label: 'вопрос 2', text: 'Кто самая-самая красивая?', options: ['Я!', 'Я!'] },
+    { label: 'вопрос 3', text: 'А у кого самая-самая красивая улыбка?', options: ['Я!', 'Я!'] },
+    { label: 'вопрос 4', text: 'Кого я люблю больше всего на свете?', options: ['Ясеньку'] },
+    // «Точно?» и «Точно-точно?» появляются в разных местах экрана: [left %, top %]
+    { text: 'Точно?', options: ['Да'], small: true, pos: { portrait: [30, 77], landscape: [24, 72] } },
+    { text: 'Точно-точно?', options: ['Да!'], small: true, pos: { portrait: [68, 46], landscape: [76, 52] } },
+  ];
+  const FINAL_LINES_PORTRAIT = ['Не грусти,', 'солнышко,', 'я тебя люблю!'];
+  const FINAL_LINES_LANDSCAPE = ['Не грусти, солнышко,', 'я тебя люблю!'];
+
+  // ---------- Общее ----------
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const ui = document.getElementById('ui');
+  const title = document.getElementById('title');
+  const params = new URLSearchParams(location.search);
+
+  const TAU = Math.PI * 2;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  let W = 0, H = 0, DPR = 1, S = 1, landscape = false;
+  let now = 0;
+  let shake = 0;
+
+  // ---------- Спрайты: заранее нарисованные картинки, их дёшево рисовать тысячами ----------
+  function makeGlowSprite(r, g, b) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d');
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${r},${g},${b},1)`);
+    gr.addColorStop(0.3, `rgba(${r},${g},${b},0.5)`);
+    gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    x.fillStyle = gr;
+    x.fillRect(0, 0, 64, 64);
+    return c;
+  }
+  const SPRITE = {
+    hot: makeGlowSprite(255, 238, 195),
+    orange: makeGlowSprite(255, 135, 45),
+    red: makeGlowSprite(255, 60, 25),
+    smoke: makeGlowSprite(140, 130, 128),
+  };
+
+  // Сердце единичной ширины с центром в (0, 0)
+  function heartPath(c, size) {
+    const s = size;
+    c.beginPath();
+    c.moveTo(0, 0.42 * s);
+    c.bezierCurveTo(-0.66 * s, 0.0, -0.52 * s, -0.56 * s, 0, -0.24 * s);
+    c.bezierCurveTo(0.52 * s, -0.56 * s, 0.66 * s, 0.0, 0, 0.42 * s);
+    c.closePath();
+  }
+  const HEART = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const x = c.getContext('2d');
+    x.translate(64, 68);
+    const gr = x.createRadialGradient(0, -6, 2, 0, 0, 46);
+    gr.addColorStop(0, '#fff6d0');
+    gr.addColorStop(0.35, '#ffc060');
+    gr.addColorStop(0.75, '#ff5a1e');
+    gr.addColorStop(1, '#b81a08');
+    x.shadowColor = 'rgba(255,110,30,0.95)';
+    x.shadowBlur = 22;
+    x.fillStyle = gr;
+    heartPath(x, 82);
+    x.fill();
+    return c;
+  })();
+
+  // Зерно плёнки: чуть-чуть шума, чтобы чёрный фон не был «пластиковым»
+  const GRAIN = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const x = c.getContext('2d');
+    const img = x.createImageData(128, 128);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.random() * 255;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 10;
+    }
+    x.putImageData(img, 0, 0);
+    return c;
+  })();
+  let grainPattern = null;
+
+  // ---------- Частицы ----------
+  // kind: 0 искра, 1 уголёк, 2 огненное сердце, 3 дым, 4 пылинка, 5 блик на буквах
+  const particles = [];
+  const MAX_PARTICLES = 750;
+  function addParticle(p) { if (particles.length < MAX_PARTICLES) particles.push(p); }
+
+  function spark(x, y, power = 1, angle = null) {
+    const a = angle ?? rand(-Math.PI * 0.95, -Math.PI * 0.05);
+    const speed = rand(60, 250) * power * S;
+    addParticle({ kind: 0, x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life: 0, max: rand(0.35, 0.95), size: rand(0.8, 1.9) * S });
+  }
+  function ember(x, y) {
+    addParticle({ kind: 1, x, y, vx: rand(-18, 18) * S, vy: rand(-75, -25) * S, life: 0, max: rand(1.4, 3.2), size: rand(1, 2.6) * S, phase: rand(0, TAU) });
+  }
+  function fireHeart(x, y, scale = 1, vx = null, vy = null) {
+    addParticle({
+      kind: 2, x, y,
+      vx: vx ?? rand(-20, 20) * S, vy: vy ?? rand(-85, -35) * S,
+      life: 0, max: rand(2.0, 3.6), size: rand(10, 18) * S * scale,
+      phase: rand(0, TAU), rot: rand(-0.3, 0.3),
+    });
+  }
+  function smoke(x, y) {
+    addParticle({ kind: 3, x, y, vx: rand(-8, 8) * S, vy: rand(-32, -16) * S, life: 0, max: rand(2.2, 3.6), size: rand(6, 11) * S });
+  }
+  function glint(x, y) {
+    addParticle({ kind: 5, x, y, vx: 0, vy: 0, life: 0, max: rand(0.5, 1.1), size: rand(5, 10) * S });
+  }
+  function burstHearts(x, y) {
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + rand(-1.2, 1.2);
+      const v = rand(60, 150) * S;
+      fireHeart(x, y, rand(0.6, 1), Math.cos(a) * v, Math.sin(a) * v);
+    }
+    for (let i = 0; i < 14; i++) spark(x, y, 0.9, rand(0, TAU));
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.max) { particles[i] = particles[particles.length - 1]; particles.pop(); continue; }
+      switch (p.kind) {
+        case 0: // искра: падает под гравитацией и тормозит о воздух
+          p.vy += 430 * S * dt;
+          p.vx *= 1 - 1.3 * dt;
+          p.vy *= 1 - 0.5 * dt;
+          break;
+        case 1:
+          p.vx += Math.sin(p.life * 3 + p.phase) * 25 * S * dt;
+          break;
+        case 2: // сердце покачивается и замедляет подъём
+          p.vx *= 1 - 1.5 * dt;
+          p.vy = p.vy * (1 - 1.2 * dt) + (-38 * S) * 1.2 * dt;
+          p.x += Math.sin(p.life * 2.3 + p.phase) * 14 * S * dt;
+          break;
+        case 3:
+          p.vx += Math.sin(p.life * 1.7) * 6 * S * dt;
+          break;
+        case 4:
+          p.x += Math.sin(now * 0.4 + p.phase) * 3 * S * dt;
+          if (p.y < -10) p.y = H + 10;
+          break;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+  }
+
+  function drawParticles(light) {
+    ctx.globalCompositeOperation = 'source-over';
+    for (const p of particles) {
+      if (p.kind !== 3) continue;
+      const t = p.life / p.max;
+      const size = p.size * (1 + 3.5 * t);
+      ctx.globalAlpha = 0.13 * (1 - t) * Math.min(1, t * 6);
+      ctx.drawImage(SPRITE.smoke, p.x - size, p.y - size, size * 2, size * 2);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const p of particles) {
+      const t = p.life / p.max;
+      switch (p.kind) {
+        case 0: {
+          ctx.globalAlpha = 1 - t;
+          ctx.strokeStyle = `rgb(255,${(235 - 150 * t) | 0},${(170 - 150 * t) | 0})`;
+          ctx.lineWidth = p.size * (1 - t * 0.5);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035);
+          ctx.stroke();
+          break;
+        }
+        case 1: {
+          ctx.globalAlpha = (1 - t) * (0.55 + 0.45 * Math.sin(p.life * 13 + p.phase));
+          const s = p.size * 3;
+          ctx.drawImage(t < 0.4 ? SPRITE.orange : SPRITE.red, p.x - s, p.y - s, s * 2, s * 2);
+          break;
+        }
+        case 2: {
+          const fade = Math.min(1, p.life / 0.25) * (1 - t * t);
+          const s = p.size * (1 + 0.35 * t);
+          ctx.globalAlpha = fade;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot + Math.sin(p.life * 2 + p.phase) * 0.22);
+          ctx.drawImage(HEART, -s, -s, s * 2, s * 2);
+          ctx.restore();
+          break;
+        }
+        case 4: {
+          const a = p.alpha * light;
+          if (a < 0.01) break;
+          ctx.globalAlpha = a * (0.6 + 0.4 * Math.sin(now * 1.3 + p.phase));
+          const s = p.size * 3;
+          ctx.drawImage(SPRITE.orange, p.x - s, p.y - s, s * 2, s * 2);
+          break;
+        }
+        case 5: {
+          ctx.globalAlpha = Math.sin(t * Math.PI) * 0.8;
+          ctx.drawImage(SPRITE.hot, p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+          break;
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ---------- Свеча ----------
+  const candle = { x: 0, y: 0, h: 0, w: 0, angle: 0, prevAngle: 0, flame: 0, alpha: 1, lean: 0 };
+
+  function wickTip() {
+    const length = candle.h + candle.w * 0.38;
+    return { x: candle.x + Math.sin(candle.angle) * length, y: candle.y - Math.cos(candle.angle) * length };
+  }
+
+  function teardrop(c, w, h, sway) {
+    c.beginPath();
+    c.moveTo(0, w * 0.25);
+    c.bezierCurveTo(-w * 1.15, -h * 0.02, -w * 0.85, -h * 0.62, sway, -h);
+    c.bezierCurveTo(w * 0.85, -h * 0.62, w * 1.15, -h * 0.02, 0, w * 0.25);
+    c.closePath();
+  }
+
+  function drawFlame(x, y, size, alpha) {
+    if (size <= 0.01 || alpha <= 0.01) return;
+    const flicker = 1 + 0.07 * Math.sin(now * 13.1) + 0.05 * Math.sin(now * 23.7 + 1.3) + 0.03 * Math.sin(now * 41);
+    const h = candle.w * 2.1 * size * flicker;
+    const w = h * 0.3;
+    const sway = (Math.sin(now * 3.1) * 0.07 + Math.sin(now * 7.7) * 0.04) * h + candle.lean * h;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.drawImage(SPRITE.orange, -h * 1.5, -h * 2.0, h * 3, h * 3);
+
+    ctx.globalAlpha = alpha;
+    let gr = ctx.createRadialGradient(0, -h * 0.28, 0, 0, -h * 0.32, h * 0.78);
+    gr.addColorStop(0, 'rgba(255,215,140,0.95)');
+    gr.addColorStop(0.45, 'rgba(255,130,40,0.75)');
+    gr.addColorStop(1, 'rgba(190,40,10,0)');
+    ctx.fillStyle = gr;
+    teardrop(ctx, w, h, sway);
+    ctx.fill();
+
+    gr = ctx.createRadialGradient(0, -h * 0.18, 0, 0, -h * 0.2, h * 0.45);
+    gr.addColorStop(0, 'rgba(255,255,245,1)');
+    gr.addColorStop(0.5, 'rgba(255,235,170,0.85)');
+    gr.addColorStop(1, 'rgba(255,170,60,0)');
+    ctx.fillStyle = gr;
+    teardrop(ctx, w * 0.55, h * 0.6, sway * 0.6);
+    ctx.fill();
+
+    ctx.globalAlpha = alpha * 0.45;
+    ctx.fillStyle = 'rgba(90,120,255,0.6)';
+    ctx.beginPath();
+    ctx.ellipse(0, w * 0.05, w * 0.45, w * 0.32, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCandle() {
+    const { w, h } = candle;
+    ctx.save();
+    ctx.globalAlpha = candle.alpha;
+    // тёплое пятно света на «полу» под свечой
+    if (candle.flame > 0.02) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.22 * candle.flame * candle.alpha;
+      ctx.drawImage(SPRITE.orange, candle.x - w * 3, candle.y - w * 0.7, w * 6, w * 1.4);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = candle.alpha;
+    }
+    ctx.translate(candle.x, candle.y);
+    ctx.rotate(candle.angle);
+
+    let gr = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+    gr.addColorStop(0, '#8e7155');
+    gr.addColorStop(0.32, '#ead6b8');
+    gr.addColorStop(0.55, '#fbeedb');
+    gr.addColorStop(1, '#7d5f44');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h, w, h, [w * 0.12, w * 0.12, w * 0.2, w * 0.2]);
+    ctx.fill();
+
+    // верх свечи подсвечен пламенем, низ уходит в темноту
+    gr = ctx.createLinearGradient(0, -h, 0, 0);
+    gr.addColorStop(0, `rgba(255,170,80,${0.4 * candle.flame})`);
+    gr.addColorStop(0.45, 'rgba(255,140,60,0)');
+    gr.addColorStop(0.7, 'rgba(0,0,0,0)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h, w, h, [w * 0.12, w * 0.12, w * 0.2, w * 0.2]);
+    ctx.fill();
+
+    // подтёки воска
+    ctx.fillStyle = '#f6e6cc';
+    for (const [dx, len] of [[-0.3, 0.16], [0.22, 0.09], [0.05, 0.05]]) {
+      const x0 = dx * w, r = w * 0.09;
+      ctx.beginPath();
+      ctx.moveTo(x0 - r, -h);
+      ctx.lineTo(x0 - r, -h + h * len);
+      ctx.arc(x0, -h + h * len, r, Math.PI, 0, true);
+      ctx.lineTo(x0 + r, -h);
+      ctx.fill();
+    }
+    // расплавленная лужица сверху
+    ctx.fillStyle = '#fff3dc';
+    ctx.beginPath();
+    ctx.ellipse(0, -h, w / 2, w * 0.17, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255,190,110,${0.35 + 0.4 * candle.flame})`;
+    ctx.beginPath();
+    ctx.ellipse(0, -h, w * 0.34, w * 0.1, 0, 0, TAU);
+    ctx.fill();
+    // фитиль
+    ctx.strokeStyle = '#2b1a10';
+    ctx.lineWidth = Math.max(1.2, w * 0.07);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -h);
+    ctx.quadraticCurveTo(w * 0.04, -h - w * 0.2, w * 0.02, -h - w * 0.38);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------- Финал: прожигание надписи ----------
+  // Время финала (секунды от его начала)
+  const T_TREMBLE = 1.0, T_FALL = 1.9, FALL_DURATION = 1.05;
+  const T_IMPACT = T_FALL + FALL_DURATION, T_FUSE = T_IMPACT + 0.2;
+
+  let finaleStarted = false, finaleStart = 0, impactDone = false, lastSmoke = 0, lastAmbient = 0;
+  let burn = null;
+
+  function makeLayer(scale) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(W * DPR * scale));
+    c.height = Math.max(1, Math.round(H * DPR * scale));
+    return c;
+  }
+
+  function finalCandleTip() {
+    const length = candle.h + candle.w * 0.38;
+    return { x: candle.x - length, y: candle.y };
+  }
+
+  function bezierPoint(p0, p1, p2, p3, t) {
+    const u = 1 - t;
+    return {
+      x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+      y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+    };
+  }
+
+  // Готовит всё для прожигания: картинку надписи, точки каждой буквы и расписание.
+  // Расписание считается от начала финала, поэтому при повороте экрана
+  // слои пересобираются и уже прошедшее просто дорисовывается.
+  function buildBurn() {
+    const lines = landscape ? FINAL_LINES_LANDSCAPE : FINAL_LINES_PORTRAIT;
+    ctx.font = '100px Marck';
+    const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+    let fs = 100 * (W * (landscape ? 0.8 : 0.86)) / widest;
+    fs = Math.min(fs, landscape ? H * 0.15 : H * 0.09);
+    const lineHeight = fs * 1.2;
+    const heartSize = fs * 0.95;
+    const blockHeight = lines.length * lineHeight + heartSize * 1.1;
+    const top = (landscape ? H * 0.64 : H * 0.6) - blockHeight / 2;
+    const font = `${fs}px Marck`;
+
+    const text = makeLayer(1);
+    const tx = text.getContext('2d');
+    const sample = makeLayer(1);
+    const sx = sample.getContext('2d', { willReadFrequently: true });
+    for (const c of [tx, sx]) {
+      c.setTransform(DPR, 0, 0, DPR, 0, 0);
+      c.font = font;
+      c.textBaseline = 'alphabetic';
+    }
+
+    // Геометрия строк и букв (в CSS-пикселях)
+    const lineInfo = lines.map((str, i) => {
+      const width = tx.measureText(str).width;
+      const left = (W - width) / 2;
+      const baseline = top + lineHeight * i + fs * 0.85;
+      const letters = [];
+      for (let k = 0; k < str.length; k++) {
+        const x0 = left + tx.measureText(str.slice(0, k)).width;
+        const x1 = left + tx.measureText(str.slice(0, k + 1)).width;
+        letters.push({ ch: str[k], x0, x1, points: [] });
+      }
+      return { str, left, width, baseline, letters };
+    });
+
+    // Цвет «прожжённого» текста: золото сверху, огонь снизу, тонкая обугленная кромка
+    for (const L of lineInfo) {
+      const gr = tx.createLinearGradient(0, L.baseline - fs * 0.8, 0, L.baseline + fs * 0.15);
+      gr.addColorStop(0, '#ffe39a');
+      gr.addColorStop(0.45, '#ffa040');
+      gr.addColorStop(1, '#ff4a18');
+      tx.lineJoin = 'round';
+      tx.strokeStyle = 'rgba(120,20,0,0.9)';
+      tx.lineWidth = fs * 0.045;
+      tx.strokeText(L.str, L.left, L.baseline);
+      tx.fillStyle = gr;
+      tx.fillText(L.str, L.left, L.baseline);
+      sx.fillStyle = '#fff';
+      sx.fillText(L.str, L.left, L.baseline);
+    }
+
+    // Берём точки внутри букв по сетке и раздаём их буквам по горизонтали
+    const step = Math.max(2, Math.round(fs * DPR / 34));
+    const y0 = Math.max(0, Math.floor((top - fs * 0.2) * DPR));
+    const y1 = Math.min(sample.height, Math.ceil((top + lines.length * lineHeight + fs * 0.3) * DPR));
+    const data = sx.getImageData(0, y0, sample.width, Math.max(1, y1 - y0)).data;
+    const rowWidth = sample.width;
+    for (let y = y0; y < y1; y += step) {
+      const yCss = y / DPR;
+      const lineIndex = clamp(Math.floor((yCss - top) / lineHeight), 0, lines.length - 1);
+      const L = lineInfo[lineIndex];
+      for (let x = 0; x < rowWidth; x += step) {
+        if (data[((y - y0) * rowWidth + x) * 4 + 3] < 110) continue;
+        const xCss = x / DPR;
+        let letter = L.letters[L.letters.length - 1];
+        for (const candidate of L.letters) { if (xCss < candidate.x1) { letter = candidate; break; } }
+        if (letter.ch === ' ') continue;
+        // ключ сортировки: слева направо с небольшим наклоном и рваным краем пламени
+        letter.points.push({ x, y, key: x + (y / DPR - L.baseline) * 0.35 * DPR + Math.random() * step * 4 });
+      }
+    }
+    for (const L of lineInfo) for (const letter of L.letters) letter.points.sort((a, b) => a.key - b.key);
+
+    // Расписание
+    const segments = [];
+    let t = T_FUSE;
+    const firstLetter = lineInfo[0].letters.find(l => l.points.length);
+    const fuseEnd = { x: firstLetter.points[0].x / DPR, y: firstLetter.points[0].y / DPR };
+    const start = finalCandleTip();
+    const p0 = { x: start.x - candle.w * 0.2, y: candle.y + candle.w * 0.5 };
+    const dy = fuseEnd.y - p0.y;
+    const p1 = { x: p0.x - 26 * S, y: p0.y + dy * 0.55 };
+    const p2 = { x: fuseEnd.x - 40 * S, y: fuseEnd.y - dy * 0.25 };
+    const fusePoints = [];
+    for (let i = 0; i <= 140; i++) fusePoints.push(bezierPoint(p0, p1, p2, fuseEnd, i / 140));
+    let fuseLength = 0;
+    for (let i = 1; i < fusePoints.length; i++) fuseLength += Math.hypot(fusePoints[i].x - fusePoints[i - 1].x, fusePoints[i].y - fusePoints[i - 1].y);
+    const fuseDuration = clamp(fuseLength / (200 * S), 0.9, 1.9);
+    segments.push({ type: 'fuse', start: t, duration: fuseDuration, points: fusePoints, done: 0 });
+    t += fuseDuration;
+
+    let prevEnd = null;
+    lineInfo.forEach((L, i) => {
+      const lineFirst = L.letters.find(l => l.points.length);
+      if (i > 0 && prevEnd) {
+        const a = prevEnd, b = { x: lineFirst.points[0].x / DPR, y: lineFirst.points[0].y / DPR };
+        const control = { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - fs * 0.9 };
+        segments.push({ type: 'jump', start: t, duration: 0.6, a, b, control, done: 0 });
+        t += 0.6;
+      }
+      for (const letter of L.letters) {
+        if (letter.ch === ' ') { t += 0.16; continue; }
+        if (!letter.points.length) continue;
+        const duration = clamp((letter.x1 - letter.x0) / (fs * 2.3), 0.15, 0.4);
+        segments.push({ type: 'letter', start: t, duration, points: letter.points, done: 0 });
+        t += duration + 0.035;
+        const last = letter.points[letter.points.length - 1];
+        prevEnd = { x: last.x / DPR, y: last.y / DPR };
+      }
+    });
+
+    // Сердечко под надписью: контур прожигается от ложбинки вниз по обе стороны
+    const heartCenter = { x: W / 2, y: top + lines.length * lineHeight + heartSize * 0.5 };
+    const heartPoints = [];
+    const heartScale = heartSize / 34;
+    for (let i = 0; i <= 90; i++) {
+      const a = (i / 90) * Math.PI;
+      const hx = 16 * Math.pow(Math.sin(a), 3);
+      const hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a));
+      heartPoints.push({ x: heartCenter.x + hx * heartScale, y: heartCenter.y + hy * heartScale });
+      heartPoints.push({ x: heartCenter.x - hx * heartScale, y: heartCenter.y + hy * heartScale });
+    }
+    t += 0.3;
+    segments.push({ type: 'heart', start: t, duration: 1.6, points: heartPoints, done: 0 });
+    t += 1.6;
+
+    burn = {
+      fs, segments, endTime: t, text, heartCenter, heartScale, lineInfo,
+      revealed: makeLayer(1), heat: makeLayer(0.5), glow: makeLayer(0.25), trail: makeLayer(1),
+      radius: step * 1.2,
+      front: null, complete: false,
+    };
+    burn.revealedCtx = burn.revealed.getContext('2d');
+    burn.heatCtx = burn.heat.getContext('2d');
+    burn.glowCtx = burn.glow.getContext('2d');
+    burn.trailCtx = burn.trail.getContext('2d');
+  }
+
+  function heatAt(xDevice, yDevice, size, alpha = 1) {
+    const c = burn.heatCtx;
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = alpha;
+    const s = size * 0.5;
+    c.drawImage(SPRITE.hot, xDevice * 0.5 - s, yDevice * 0.5 - s, s * 2, s * 2);
+  }
+  function glowAt(xDevice, yDevice, size, alpha, sprite = SPRITE.orange) {
+    const c = burn.glowCtx;
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = alpha;
+    const s = size * 0.25;
+    c.drawImage(sprite, xDevice * 0.25 - s, yDevice * 0.25 - s, s * 2, s * 2);
+  }
+
+  function burnLetter(seg, progress) {
+    const target = Math.floor(progress * seg.points.length);
+    if (seg.done === 0 && target > 0 && !burn.catchingUp) {
+      const p = seg.points[0];
+      for (let i = 0; i < 7; i++) spark(p.x / DPR, p.y / DPR, 0.8);
+    }
+    if (target <= seg.done) return 0;
+    const r = burn.radius;
+    const c = burn.revealedCtx;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    c.save();
+    c.beginPath();
+    for (let i = seg.done; i < target; i++) {
+      const p = seg.points[i];
+      c.moveTo(p.x + r, p.y);
+      c.arc(p.x, p.y, r, 0, TAU);
+      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+    }
+    c.clip();
+    // Safari не любит прямоугольники за краем картинки, поэтому обрезаем
+    const bx = Math.max(0, Math.floor(minX - r - 2)), by = Math.max(0, Math.floor(minY - r - 2));
+    const bw = Math.min(burn.text.width, Math.ceil(maxX + r + 2)) - bx;
+    const bh = Math.min(burn.text.height, Math.ceil(maxY + r + 2)) - by;
+    if (bw > 0 && bh > 0) c.drawImage(burn.text, bx, by, bw, bh, bx, by, bw, bh);
+    c.restore();
+
+    const fsDevice = burn.fs * DPR;
+    for (let i = seg.done; i < target; i++) {
+      const p = seg.points[i];
+      if (i % 2 === 0) heatAt(p.x, p.y, fsDevice * 0.16, 0.5);
+      if (i % 4 === 0) glowAt(p.x, p.y, fsDevice * 0.42, 0.022);
+    }
+    const last = seg.points[target - 1];
+    burn.front = { x: last.x / DPR, y: last.y / DPR };
+    const count = target - seg.done;
+    seg.done = target;
+    return count;
+  }
+
+  function burnFuse(seg, progress) {
+    const target = Math.floor(progress * (seg.points.length - 1)) + 1;
+    if (target <= seg.done) return 0;
+    const c = burn.trailCtx;
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(255,120,45,0.95)';
+    c.lineWidth = 1.7 * S;
+    c.beginPath();
+    const from = Math.max(0, seg.done - 1);
+    c.moveTo(seg.points[from].x, seg.points[from].y);
+    for (let i = from + 1; i < target; i++) c.lineTo(seg.points[i].x, seg.points[i].y);
+    c.stroke();
+    for (let i = seg.done; i < target; i++) {
+      const p = seg.points[i];
+      heatAt(p.x * DPR, p.y * DPR, 14 * S * DPR, 0.6);
+      if (i % 3 === 0) glowAt(p.x * DPR, p.y * DPR, 40 * S * DPR, 0.05);
+    }
+    const count = target - seg.done;
+    seg.done = target;
+    burn.front = seg.points[target - 1];
+    return count;
+  }
+
+  function burnHeart(seg, progress) {
+    const target = Math.floor(progress * seg.points.length);
+    if (target <= seg.done) return 0;
+    const c = burn.revealedCtx;
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.fillStyle = '#ff8a3a';
+    const r = Math.max(1.4, burn.fs * 0.035);
+    for (let i = seg.done; i < target; i++) {
+      const p = seg.points[i];
+      c.beginPath();
+      c.arc(p.x, p.y, r, 0, TAU);
+      c.fill();
+      heatAt(p.x * DPR, p.y * DPR, burn.fs * DPR * 0.12, 0.45);
+      glowAt(p.x * DPR, p.y * DPR, burn.fs * DPR * 0.45, 0.03);
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const count = target - seg.done;
+    seg.done = target;
+    // два огонька идут по обеим половинкам, искрим из обоих
+    const a = seg.points[target - 1], b = seg.points[Math.max(0, target - 2)];
+    burn.front = a;
+    if (!burn.catchingUp && Math.random() < 0.5) spark(b.x, b.y, 0.6);
+    return count;
+  }
+
+  function jump(seg, progress) {
+    const t = progress;
+    const u = 1 - t;
+    const x = u * u * seg.a.x + 2 * u * t * seg.control.x + t * t * seg.b.x;
+    const y = u * u * seg.a.y + 2 * u * t * seg.control.y + t * t * seg.b.y;
+    burn.front = { x, y };
+    burn.comet = { x, y };
+    return 0;
+  }
+
+  function finishHeart() {
+    const c = burn.revealedCtx;
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    // мягкая заливка внутри прожжённого сердечка
+    const { x, y } = burn.heartCenter;
+    const size = burn.heartScale * 34;
+    const gr = c.createRadialGradient(x, y - size * 0.1, 0, x, y, size * 0.7);
+    gr.addColorStop(0, 'rgba(255,150,70,0.35)');
+    gr.addColorStop(1, 'rgba(255,60,20,0.08)');
+    c.fillStyle = gr;
+    c.save();
+    c.translate(x, y + size * 0.04);
+    heartPath(c, size * 1.02);
+    c.restore();
+    c.fill();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    glowAt(x * DPR, y * DPR, size * DPR * 2.0, 0.16, SPRITE.red);
+  }
+
+  function updateBurn(finaleTime, dt) {
+    if (!burn) return;
+    burn.front = null;
+    burn.comet = null;
+    // если отстали (поворот экрана, вкладка в фоне), догоняем без фейерверка частиц
+    burn.catchingUp = false;
+    let revealedNow = 0;
+    for (const seg of burn.segments) {
+      if (finaleTime < seg.start) break;
+      if (seg.finished) continue;
+      const progress = clamp((finaleTime - seg.start) / seg.duration, 0, 1);
+      if (seg.type === 'letter') revealedNow += burnLetter(seg, progress);
+      else if (seg.type === 'fuse') revealedNow += burnFuse(seg, progress);
+      else if (seg.type === 'heart') revealedNow += burnHeart(seg, progress);
+      else if (seg.type === 'jump') jump(seg, progress);
+      if (revealedNow > 600) burn.catchingUp = true;
+      if (progress >= 1) {
+        seg.finished = true;
+        if (seg.type === 'heart') {
+          finishHeart();
+          if (!burn.catchingUp) {
+            const { x, y } = burn.heartCenter;
+            for (let i = 0; i < 16; i++) {
+              const a = rand(0, TAU), v = rand(40, 140) * S;
+              fireHeart(x, y, rand(0.6, 1.2), Math.cos(a) * v, Math.sin(a) * v - 40 * S);
+            }
+            for (let i = 0; i < 30; i++) spark(x, y, 1.2, rand(0, TAU));
+          }
+        }
+      }
+    }
+    if (!burn.complete && finaleTime >= burn.endTime) {
+      burn.complete = true;
+      // закрываем возможные микродырки между кружками маски
+      burn.revealedCtx.save();
+      burn.revealedCtx.globalCompositeOperation = 'destination-over';
+      burn.revealedCtx.drawImage(burn.text, 0, 0);
+      burn.revealedCtx.restore();
+    }
+
+    // остывание: горячие следы медленно гаснут
+    const hc = burn.heatCtx;
+    hc.globalAlpha = 1;
+    hc.globalCompositeOperation = 'destination-out';
+    hc.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt * 2.6)})`;
+    hc.fillRect(0, 0, burn.heat.width, burn.heat.height);
+
+    const f = burn.front;
+    if (f && !burn.catchingUp) {
+      const k = dt * 60;
+      for (let i = 0; i < 2.2 * k; i++) spark(f.x + rand(-3, 3) * S, f.y + rand(-3, 3) * S, 0.9);
+      if (Math.random() < 0.6 * k) ember(f.x, f.y);
+      if (Math.random() < 0.05 * k) fireHeart(f.x, f.y - 6 * S, 0.8);
+      if (burn.comet) {
+        heatAt(f.x * DPR, f.y * DPR, 18 * S * DPR, 0.25);
+        for (let i = 0; i < 2 * k; i++) spark(f.x, f.y, 0.4);
+      }
+    }
+
+    // после финала: огонь живёт — блики, угольки, всплывающие сердечки
+    if (burn.complete && now - lastAmbient > 0.12) {
+      lastAmbient = now;
+      const letters = burn.segments.filter(s => s.type === 'letter');
+      const seg = letters[(Math.random() * letters.length) | 0];
+      const p = seg.points[(Math.random() * seg.points.length) | 0];
+      if (Math.random() < 0.7) glint(p.x / DPR, p.y / DPR);
+      if (Math.random() < 0.35) ember(p.x / DPR, p.y / DPR);
+      if (Math.random() < 0.09) fireHeart(rand(W * 0.1, W * 0.9), H + 20 * S, rand(0.7, 1.2), rand(-10, 10) * S, rand(-90, -60) * S);
+    }
+  }
+
+  function updateFinale(dt) {
+    const ft = now - finaleStart;
+    candle.prevAngle = candle.angle;
+    if (ft < T_TREMBLE) {
+      candle.angle = 0;
+    } else if (ft < T_FALL) {
+      const u = (ft - T_TREMBLE) / (T_FALL - T_TREMBLE);
+      candle.angle = Math.sin((ft - T_TREMBLE) * 34) * 0.04 * u - 0.05 * u * u;
+    } else if (ft < T_IMPACT) {
+      const u = (ft - T_FALL) / FALL_DURATION;
+      // падение палки ускоряется: начинаем медленно, у пола быстрее всего
+      candle.angle = -0.05 - (Math.PI / 2 - 0.05) * (u * u * (0.35 + 0.65 * u));
+    } else {
+      const e = ft - T_IMPACT;
+      candle.angle = -Math.PI / 2 + 0.1 * Math.abs(Math.sin(e * 9)) * Math.exp(-e * 5);
+    }
+    const angularVelocity = dt > 0 ? (candle.angle - candle.prevAngle) / dt : 0;
+    candle.lean = clamp(-angularVelocity * 0.12, -0.6, 0.6) * 1 + candle.lean * 0;
+
+    if (!impactDone && ft >= T_IMPACT) {
+      impactDone = true;
+      shake = 1;
+      const tip = wickTip();
+      for (let i = 0; i < 26; i++) spark(tip.x, tip.y, 1.1);
+      for (let i = 0; i < 6; i++) ember(tip.x, tip.y);
+      for (let i = 0; i < 5; i++) smoke(candle.x - candle.h * rand(0.1, 0.9), candle.y + candle.w * 0.4);
+    }
+    // пламя свечи перешло в бегущий огонь и гаснет, остаётся дымок
+    if (ft >= T_FUSE) {
+      candle.flame = Math.max(0, 1 - (ft - T_FUSE) / 0.7);
+      if (ft < T_FUSE + 3 && now - lastSmoke > 0.18) {
+        lastSmoke = now;
+        const tip = wickTip();
+        smoke(tip.x, tip.y - 4 * S);
+      }
+      candle.alpha = Math.max(0.2, 1 - Math.max(0, ft - T_FUSE - 1) * 0.35);
+    }
+    if (burn) updateBurn(ft, dt);
+  }
+
+  // ---------- Раскладка ----------
+  function layout() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    landscape = W / H > 1.15;
+    S = clamp(Math.min(W, H) / 400, 0.75, 1.6);
+
+    candle.h = landscape ? clamp(H * 0.2, 60, 140) : clamp(H * 0.14, 90, 150);
+    candle.w = candle.h * 0.2;
+    candle.x = W / 2;
+    candle.y = landscape ? H * 0.36 : H * 0.3;
+
+    const root = document.documentElement.style;
+    root.setProperty('--title-top', `${candle.y + 16 * S}px`);
+    root.setProperty('--title-size', `${clamp((landscape ? H : W) * 0.085, 26, 46)}px`);
+    root.setProperty('--q-size', `${clamp(Math.min(W, H * 0.6) * 0.068, 22, 34)}px`);
+
+    grainPattern = ctx.createPattern(GRAIN, 'repeat');
+
+    if (particles.every(p => p.kind !== 4)) {
+      for (let i = 0; i < 26; i++) {
+        addParticle({ kind: 4, x: rand(0, W), y: rand(0, H), vx: rand(-4, 4) * S, vy: rand(-9, -3) * S, life: 0, max: Infinity, size: rand(0.5, 1.3) * S, phase: rand(0, TAU), alpha: rand(0.15, 0.4) });
+      }
+    }
+    if (finaleStarted) buildBurn();
+  }
+
+  function isLandscape() { return window.innerWidth / window.innerHeight > 1.15; }
+
+  // ---------- Отрисовка кадра ----------
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#020102';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const shakeX = shake > 0.01 ? Math.sin(now * 80) * 5 * S * shake : 0;
+    const shakeY = shake > 0.01 ? Math.cos(now * 67) * 4 * S * shake : 0;
+    ctx.setTransform(DPR, 0, 0, DPR, shakeX * DPR, shakeY * DPR);
+
+    // свет от пламени свечи
+    const tip = wickTip();
+    const flameCenter = { x: tip.x, y: tip.y - candle.w * 0.8 };
+    let light = 0;
+    if (candle.flame > 0.01) {
+      const flicker = 0.9 + 0.1 * Math.sin(now * 11) * Math.sin(now * 7.3);
+      light = candle.flame * flicker;
+      const R = Math.max(W, H) * 0.62;
+      const gr = ctx.createRadialGradient(flameCenter.x, flameCenter.y, 0, flameCenter.x, flameCenter.y, R);
+      gr.addColorStop(0, `rgba(255,150,70,${0.22 * light})`);
+      gr.addColorStop(0.25, `rgba(255,110,40,${0.08 * light})`);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, W, H);
+    }
+    // свет от бегущего огня
+    if (burn && burn.front) {
+      const f = burn.front;
+      const R = 170 * S;
+      const gr = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
+      gr.addColorStop(0, 'rgba(255,140,60,0.2)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = gr;
+      ctx.fillRect(f.x - R, f.y - R, R * 2, R * 2);
+      light = Math.max(light, 0.6);
+    }
+    if (burn && burn.complete) light = Math.max(light, 0.5);
+
+    if (burn) {
+      const ft = now - finaleStart;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, shakeX * DPR, shakeY * DPR);
+      const fuse = burn.segments[0];
+      const fuseFade = fuse.finished ? Math.max(0.3, 1 - (ft - fuse.start - fuse.duration) * 0.5) : 1;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = fuseFade;
+      ctx.drawImage(burn.trail, 0, 0);
+      const pulse = burn.complete ? 0.8 + 0.2 * Math.sin(now * 1.7) : 1;
+      ctx.globalAlpha = pulse;
+      ctx.drawImage(burn.glow, 0, 0, canvas.width, canvas.height);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.drawImage(burn.revealed, 0, 0);
+      const heatFade = burn.complete ? clamp(1 - (ft - burn.endTime) / 1.5, 0, 1) : 1;
+      if (heatFade > 0) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = heatFade;
+        ctx.drawImage(burn.heat, 0, 0, canvas.width, canvas.height);
+      } else if (!burn.heatCleared) {
+        burn.heatCtx.clearRect(0, 0, burn.heat.width, burn.heat.height);
+        burn.heatCleared = true;
+      }
+      ctx.restore();
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    drawCandle();
+    drawFlame(tip.x, tip.y, candle.flame, candle.alpha);
+    drawParticles(Math.max(light, 0.3));
+
+    // зерно поверх всего
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = grainPattern;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // ---------- Главный цикл ----------
+  let introStart = null;
+  let lastFrame = performance.now();
+  function frame(time) {
+    const dt = Math.min(0.05, (time - lastFrame) / 1000);
+    lastFrame = time;
+    now += dt;
+
+    if (introStart === null) introStart = now;
+    const it = now - introStart;
+    if (!finaleStarted) {
+      // свеча загорается в начале
+      const wasOut = candle.flame === 0;
+      candle.flame = clamp((it - 0.5) / 1.2, 0, 1);
+      if (wasOut && candle.flame > 0) {
+        const tip = wickTip();
+        for (let i = 0; i < 10; i++) spark(tip.x, tip.y, 0.5);
+      }
+      candle.lean *= 0.9;
+    } else {
+      updateFinale(dt);
+    }
+    shake *= Math.exp(-dt * 7);
+    updateParticles(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Вопросы ----------
+  function ask(question) {
+    return new Promise(resolve => {
+      const card = document.createElement('section');
+      card.className = 'card' + (question.small ? ' small' : '');
+      const defaultPos = isLandscape() ? [50, 70] : [50, 61];
+      const pos = (question.pos && (isLandscape() ? question.pos.landscape : question.pos.portrait)) || defaultPos;
+      card.style.left = pos[0] + '%';
+      card.style.top = pos[1] + '%';
+
+      if (question.label) {
+        const label = document.createElement('div');
+        label.className = 'label';
+        label.textContent = question.label;
+        card.append(label);
+      }
+      const text = document.createElement('p');
+      text.className = 'q';
+      const words = question.text.split(' ');
+      words.forEach((word, i) => {
+        const span = document.createElement('span');
+        span.className = 'w';
+        span.textContent = word;
+        span.style.transitionDelay = `${0.25 + i * 0.14}s`;
+        text.append(span, ' ');
+      });
+      card.append(text);
+
+      const options = document.createElement('div');
+      options.className = 'opts';
+      const buttons = question.options.map((label, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn';
+        button.textContent = label;
+        button.style.transitionDelay = `${i * 0.18}s`;
+        button.addEventListener('click', () => choose(button));
+        options.append(button);
+        return button;
+      });
+      card.append(options);
+      ui.append(card);
+
+      requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('shown')));
+      const readyDelay = 250 + words.length * 140 + 700;
+      setTimeout(() => card.classList.add('ready'), readyDelay);
+      // задержки нужны только для появления, на нажатие они не должны влиять
+      setTimeout(() => buttons.forEach(b => { b.style.transitionDelay = '0s'; }), readyDelay + 1200);
+
+      let answered = false;
+      function choose(button) {
+        if (answered || !card.classList.contains('ready')) return;
+        answered = true;
+        card.classList.add('answered');
+        button.classList.add('chosen');
+        const r = button.getBoundingClientRect();
+        burstHearts(r.left + r.width / 2, r.top + r.height / 2);
+        setTimeout(() => {
+          card.classList.add('leaving');
+          setTimeout(() => { card.remove(); resolve(); }, 950);
+        }, 750);
+      }
+    });
+  }
+
+  function startFinale() {
+    title.classList.remove('shown');
+    title.classList.add('gone');
+    finaleStarted = true;
+    finaleStart = now;
+    buildBurn();
+  }
+
+  async function runGame() {
+    // ?finale — сразу к финалу, ?q=N — начать с вопроса N (для проверки)
+    if (params.has('finale')) { startFinale(); return; }
+    const firstQuestion = clamp(parseInt(params.get('q') || '1', 10) || 1, 1, QUESTIONS.length) - 1;
+    await wait(1500);
+    title.classList.add('shown');
+    await wait(2300);
+    for (const question of QUESTIONS.slice(firstQuestion)) {
+      await ask(question);
+      await wait(250);
+    }
+    await wait(300);
+    startFinale();
+  }
+
+  async function loadFonts() {
+    try {
+      await Promise.race([
+        Promise.all([
+          document.fonts.load('40px "Marck"', 'Не грусти, солнышко'),
+          document.fonts.load('italic 500 30px "Cormorant"', 'Кто самое'),
+          document.fonts.load('600 20px "Cormorant"', 'Я!'),
+        ]),
+        wait(4000),
+      ]);
+    } catch (error) {
+      console.warn('Шрифты не загрузились, используем запасные', error);
+    }
+  }
+
+  // iOS включает :active у кнопок только при наличии обработчика touchstart
+  document.addEventListener('touchstart', () => {}, { passive: true });
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(layout, 120);
+  });
+
+  loadFonts().then(() => {
+    layout();
+    requestAnimationFrame(t => { lastFrame = t; requestAnimationFrame(frame); });
+    runGame();
+  });
+})();
+</script>
+</body>
+</html>
